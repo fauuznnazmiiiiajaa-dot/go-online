@@ -1,0 +1,33 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Space Explorer</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+    <div class="game-container">
+        <h1>🚀 SPACE EXPLORER</h1>
+        <p>Collect stars and avoid asteroids!</p>
+
+        <div class="info">
+            <span>⭐ Score: <b id="score">0</b></span>
+            <span>❤️ Lives: <b id="lives">3</b></span>
+        </div>
+
+        <canvas id="gameCanvas" width="800" height="500"></canvas>
+
+        <p class="instruction">
+            Use ← → ↑ ↓ or WASD to move your spaceship.
+        </p>
+
+        <button id="startBtn">START GAME</button>
+        <button id="restartBtn">RESTART</button>
+    </div>
+
+    <script src="script.js"></script>
+</body>
+</html>
