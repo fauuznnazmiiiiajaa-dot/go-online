@@ -1,0 +1,735 @@
+
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Captain Bones - The Cursed Island</title>
+<style>
+* { box-sizing:border-box; }
+body {
+  margin:0;
+  background:#101512;
+  color:white;
+  font-family:Georgia,serif;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  min-height:100vh;
+}
+h1 {
+  color:#e8bb62;
+  text-shadow:2px 3px 5px #000;
+  letter-spacing:3px;
+  margin:15px 0 5px;
+  text-align:center;
+}
+#gameWrap {
+  width:min(960px,98vw);
+  position:relative;
+  margin:12px auto;
+  border:5px solid #78502c;
+  box-shadow:0 0 30px #000;
+}
+canvas {
+  display:block;
+  width:100%;
+  background:#182b25;
+}
+#hud {
+  width:min(960px,98vw);
+  display:flex;
+  justify-content:space-between;
+  flex-wrap:wrap;
+  gap:10px;
+  padding:10px;
+  background:#25251e;
+  border:2px solid #78502c;
+}
+.stat { color:#f4d58a; font-size:15px; }
+#message {
+  position:absolute;
+  left:50%;
+  top:15%;
+  transform:translateX(-50%);
+  background:#17140de8;
+  color:#f9d78b;
+  padding:12px 22px;
+  text-align:center;
+  border:2px solid #bd914b;
+  border-radius:8px;
+  font-size:18px;
+  display:none;
+  z-index:2;
+  width:85%;
+}
+#help {
+  width:min(960px,95vw);
+  text-align:center;
+  line-height:1.8;
+  color:#c7c1a9;
+  padding:8px;
+  font-size:14px;
+}
+button {
+  background:#a16b2c;
+  border:2px solid #e3bd75;
+  color:white;
+  padding:12px 25px;
+  cursor:pointer;
+  font-size:17px;
+  border-radius:6px;
+  margin:10px;
+}
+button:hover { background:#c38a3c; }
+</style>
+</head>
+<body>
+
+<h1>☠ CAPTAIN BONES ☠</h1>
+<div style="color:#c9a96c">THE CURSED ISLAND</div>
+
+<div id="hud">
+  <div class="stat">❤️ HP: <span id="hp">100</span></div>
+  <div class="stat">🪙 Koin: <span id="coins">0</span></div>
+  <div class="stat">💀 Musuh: <span id="kills">0</span></div>
+  <div class="stat">🗝 Kunci: <span id="key">Belum</span></div>
+</div>
+
+<div id="gameWrap">
+  <canvas id="game" width="960" height="640"></canvas>
+  <div id="message"></div>
+</div>
+
+<div id="help">
+  <b>WASD / Tombol Panah</b> = Bergerak &nbsp; |
+  <b>SPACE</b> = Serang dengan pedang<br>
+  <b>E</b> = Ambil kunci / Buka peti &nbsp; |
+  <b>Tujuan:</b> Kalahkan penjaga, temukan kunci emas, dan buka peti harta karun!
+</div>
+<button id="restart">↻ MAIN LAGI</button>
+
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+const W = 1800, H = 1300;
+const keys = {};
+let camera = {x:0,y:0};
+let gameOver = false;
+let won = false;
+let messageTimer = 0;
+
+const player = {
+  x:250,y:250,r:17,
+  speed:3.2,hp:100,
+  coins:0,kills:0,
+  hasKey:false,
+  direction:0,
+  attack:0,
+  invincible:0
+};
+
+let enemies = [];
+let barrels = [];
+let items = [];
+let particles = [];
+let chest = {x:1510,y:1000,open:false};
+
+const obstacles = [
+  {x:600,y:250,w:270,h:90},
+  {x:1050,y:250,w:120,h:220},
+  {x:300,y:700,w:260,h:90},
+  {x:800,y:760,w:300,h:100},
+  {x:1280,y:520,w:100,h:230},
+  {x:1400,y:880,w:190,h:100},
+  {x:600,y:1050,w:180,h:80},
+  {x:950,y:480,w:100,h:90}
+];
+
+function resetGame() {
+  player.x=250; player.y=250;
+  player.hp=100; player.coins=0;
+  player.kills=0; player.hasKey=false;
+  player.direction=0; player.attack=0;
+  player.invincible=0;
+  gameOver=false; won=false;
+  chest.open=false;
+
+  enemies=[
+    {x:650,y:470,hp:50,attack:0},
+    {x:1100,y:650,hp:50,attack:0},
+    {x:1450,y:550,hp:70,attack:0},
+    {x:950,y:1050,hp:50,attack:0},
+    {x:1400,y:1150,hp:70,attack:0}
+  ];
+
+  barrels=[
+    {x:420,y:450,hp:2},
+    {x:800,y:600,hp:2},
+    {x:1200,y:400,hp:2},
+    {x:700,y:900,hp:2},
+    {x:1300,y:1050,hp:2}
+  ];
+
+  items=[
+    {x:500,y:550,type:"coin"},
+    {x:900,y:350,type:"coin"},
+    {x:1200,y:850,type:"coin"},
+    {x:350,y:1000,type:"coin"},
+    {x:1050,y:1100,type:"coin"},
+    {x:750,y:500,type:"potion"},
+    {x:1350,y:700,type:"potion"},
+    {x:1550,y:750,type:"key"}
+  ];
+
+  particles=[];
+  hideMessage();
+  updateHUD();
+}
+
+function updateHUD() {
+  document.getElementById("hp").textContent=player.hp;
+  document.getElementById("coins").textContent=player.coins;
+  document.getElementById("kills").textContent=player.kills;
+  document.getElementById("key").textContent=
+    player.hasKey?"Sudah didapat":"Belum";
+}
+
+function showMessage(text) {
+  const el=document.getElementById("message");
+  el.innerHTML=text;
+  el.style.display="block";
+  messageTimer=150;
+}
+
+function hideMessage() {
+  document.getElementById("message").style.display="none";
+}
+
+function distance(a,b) {
+  return Math.hypot(a.x-b.x,a.y-b.y);
+}
+
+function blocked(x,y,r=16) {
+  if(x<80+r||y<80+r||x>W-80-r||y>H-80-r)
+    return true;
+
+  return obstacles.some(o=>
+    x+r>o.x && x-r<o.x+o.w &&
+    y+r>o.y && y-r<o.y+o.h
+  );
+}
+
+function movePlayer(dx,dy) {
+  if(!blocked(player.x+dx,player.y))
+    player.x+=dx;
+  if(!blocked(player.x,player.y+dy))
+    player.y+=dy;
+}
+
+function attack() {
+  if(gameOver||won||player.attack>0) return;
+
+  player.attack=18;
+
+  enemies.forEach(e=>{
+    if(e.hp<=0) return;
+
+    const d=distance(player,e);
+    if(d<85) {
+      const angle=Math.atan2(e.y-player.y,e.x-player.x);
+      const diff=Math.atan2(
+        Math.sin(angle-player.direction),
+        Math.cos(angle-player.direction)
+      );
+
+      if(Math.abs(diff)<1.35) {
+        e.hp-=25;
+        particles.push({
+          x:e.x,y:e.y,life:18,type:"hit"
+        });
+        if(e.hp<=0) {
+          player.kills++;
+          player.coins+=3;
+          showMessage("☠ Penjaga tengkorak dikalahkan! +3 koin");
+        }
+      }
+    }
+  });
+
+  barrels.forEach(b=>{
+    if(b.hp<=0) return;
+    if(distance(player,b)<80) {
+      b.hp--;
+      if(b.hp<=0) {
+        particles.push({
+          x:b.x,y:b.y,life:30,type:"wood"
+        });
+        if(Math.random()<0.7)
+          items.push({x:b.x,y:b.y,type:"coin"});
+      }
+    }
+  });
+}
+
+function interact() {
+  if(gameOver||won) return;
+
+  if(!chest.open && distance(player,chest)<90) {
+    if(player.hasKey) {
+      chest.open=true;
+      won=true;
+      showMessage("🏆 KAMU MENEMUKAN HARTA KARUN!<br><br>SELAMAT, CAPTAIN BONES!<br><br>Petualangan berhasil diselesaikan!");
+    } else {
+      showMessage("🔒 Peti terkunci! Temukan kunci tengkorak emas.");
+    }
+    return;
+  }
+
+  let found=items.findIndex(i=>
+    i.type==="key"&&distance(player,i)<55
+  );
+
+  if(found!==-1) {
+    items.splice(found,1);
+    player.hasKey=true;
+    showMessage("🗝 KUNCI TENGKORAK EMAS DIDAPATKAN!");
+    updateHUD();
+  } else {
+    showMessage("Dekati objek untuk mengambilnya.");
+  }
+}
+
+function update() {
+  if(gameOver||won) return;
+
+  let dx=0,dy=0;
+  if(keys["w"]||keys["arrowup"]) dy--;
+  if(keys["s"]||keys["arrowdown"]) dy++;
+  if(keys["a"]||keys["arrowleft"]) dx--;
+  if(keys["d"]||keys["arrowright"]) dx++;
+
+  if(dx||dy) {
+    let len=Math.hypot(dx,dy);
+    dx/=len; dy/=len;
+    player.direction=Math.atan2(dy,dx);
+    movePlayer(dx*player.speed,dy*player.speed);
+  }
+
+  if(player.attack>0) player.attack--;
+  if(player.invincible>0) player.invincible--;
+
+  enemies.forEach(e=>{
+    if(e.hp<=0) return;
+
+    let d=distance(player,e);
+    if(d<360 && d>25) {
+      let dx=(player.x-e.x)/d;
+      let dy=(player.y-e.y)/d;
+      let speed=1.15;
+      let nx=e.x+dx*speed;
+      let ny=e.y+dy*speed;
+
+      if(!blocked(nx,ny,15)) {
+        e.x=nx; e.y=ny;
+      }
+    }
+
+    if(d<35 && e.attack<=0 && player.invincible<=0) {
+      player.hp-=10;
+      player.invincible=45;
+      e.attack=50;
+      showMessage("⚔ Kamu diserang penjaga tengkorak!");
+      if(player.hp<=0) {
+        player.hp=0;
+        gameOver=true;
+        showMessage("☠ GAME OVER ☠<br><br>Captain Bones telah gugur!");
+      }
+    }
+    if(e.attack>0) e.attack--;
+  });
+
+  items.forEach((item,index)=>{
+    if(distance(player,item)<30) {
+      if(item.type==="coin") {
+        player.coins++;
+        items.splice(index,1);
+      } else if(item.type==="potion") {
+        player.hp=Math.min(100,player.hp+30);
+        items.splice(index,1);
+        showMessage("🧪 Ramuan digunakan! HP bertambah.");
+      }
+      updateHUD();
+    }
+  });
+
+  particles.forEach(p=>p.life--);
+  particles=particles.filter(p=>p.life>0);
+
+  camera.x=Math.max(0,Math.min(W-canvas.width,
+    player.x-canvas.width/2));
+  camera.y=Math.max(0,Math.min(H-canvas.height,
+    player.y-canvas.height/2));
+
+  if(messageTimer>0) {
+    messageTimer--;
+    if(messageTimer===0) hideMessage();
+  }
+
+  updateHUD();
+}
+
+// ---------- GAMBAR DUNIA ----------
+
+function rect(x,y,w,h,color) {
+  ctx.fillStyle=color;
+  ctx.fillRect(x,y,w,h);
+}
+
+function circle(x,y,r,color) {
+  ctx.fillStyle=color;
+  ctx.beginPath();
+  ctx.arc(x,y,r,0,Math.PI*2);
+  ctx.fill();
+}
+
+function drawWorld() {
+  rect(0,0,W,H,"#243a32");
+
+  // Pantai dan pasir gelap
+  rect(80,80,W-160,H-160,"#6a5740");
+  rect(115,115,W-230,H-230,"#777052");
+
+  // Jalur tanah
+  ctx.fillStyle="#8b7750";
+  ctx.beginPath();
+  ctx.moveTo(200,200);
+  ctx.lineTo(500,350);
+  ctx.lineTo(850,550);
+  ctx.lineTo(1100,800);
+  ctx.lineTo(1500,1000);
+  ctx.lineTo(1400,1100);
+  ctx.lineTo(900,850);
+  ctx.lineTo(550,550);
+  ctx.lineTo(180,400);
+  ctx.fill();
+
+  // Laut berkabut di luar pulau
+  rect(0,0,W,80,"#142e38");
+  rect(0,H-80,W,80,"#142e38");
+  rect(0,0,80,H,"#142e38");
+  rect(W-80,0,80,H,"#142e38");
+
+  // Ombak
+  ctx.strokeStyle="#53747a";
+  ctx.lineWidth=3;
+  for(let i=0;i<24;i++) {
+    let x=(i*97)%W;
+    let y=(i*151)%H;
+    if(x<80||x>W-80||y<80||y>H-80) {
+      ctx.beginPath();
+      ctx.arc(x,y,15,0,Math.PI);
+      ctx.stroke();
+    }
+  }
+
+  // Bintik pasir dan rumput
+  for(let i=0;i<170;i++) {
+    let x=(i*173)%W;
+    let y=(i*257)%H;
+    circle(x,y,2,i%2?"#4f4935":"#aa9365");
+  }
+
+  // Reruntuhan kuil
+  drawTemple();
+
+  // Dermaga kayu
+  drawDock();
+
+  // Pohon mati
+  const trees=[
+    [230,550],[500,850],[1150,150],[1550,400],
+    [350,1150],[1000,1150],[1650,850],[750,150]
+  ];
+  trees.forEach(t=>drawTree(t[0],t[1]));
+
+  // Batu dan reruntuhan
+  obstacles.forEach(o=>{
+    rect(o.x,o.y,o.w,o.h,"#514c40");
+    rect(o.x+8,o.y+8,o.w-16,o.h-16,"#716957");
+    ctx.strokeStyle="#302e28";
+    ctx.lineWidth=5;
+    ctx.strokeRect(o.x,o.y,o.w,o.h);
+  });
+
+  // Obor
+  drawTorch(700,380);
+  drawTorch(1180,900);
+  drawTorch(1450,300);
+}
+
+function drawTemple() {
+  rect(1320,100,350,220,"#453d33");
+  rect(1340,120,310,180,"#73614a");
+  rect(1370,150,250,150,"#342f29");
+
+  for(let i=0;i<5;i++) {
+    rect(1340+i*65,100,35,130,"#a08b68");
+    rect(1340+i*65,95,40,15,"#c1a67a");
+  }
+
+  rect(1300,90,390,25,"#3d332a");
+  ctx.fillStyle="#d1a965";
+  ctx.font="bold 23px Georgia";
+  ctx.fillText("CURSED TEMPLE",1380,80);
+}
+
+function drawDock() {
+  rect(80,380,230,90,"#493424");
+  for(let i=0;i<7;i++) {
+    rect(90+i*30,385,25,80,"#9a6940");
+    rect(90+i*30,385,25,5,"#c18a50");
+  }
+  for(let i=0;i<4;i++) {
+    rect(100,380+i*25,200,8,"#503321");
+  }
+}
+
+function drawTree(x,y) {
+  ctx.strokeStyle="#39291e";
+  ctx.lineWidth=12;
+  ctx.beginPath();
+  ctx.moveTo(x,y+30);
+  ctx.lineTo(x,y-45);
+  ctx.lineTo(x-25,y-75);
+  ctx.moveTo(x,y-30);
+  ctx.lineTo(x+35,y-70);
+  ctx.stroke();
+  circle(x,y+30,15,"#433328");
+}
+
+function drawTorch(x,y) {
+  rect(x-4,y,8,25,"#604027");
+  circle(x,y-5,10,"#ff7a18");
+  circle(x,y-8,5,"#ffe66a");
+}
+
+// ---------- KARAKTER ----------
+
+function drawPlayer() {
+  let x=player.x,y=player.y;
+
+  if(player.invincible>0 && Math.floor(Date.now()/100)%2===0)
+    return;
+
+  // Bayangan
+  circle(x,y+10,18,"#332a20");
+
+  // Kaki
+  circle(x-8,y+11,6,"#292a2a");
+  circle(x+8,y+11,6,"#292a2a");
+
+  // Badan
+  circle(x,y,16,"#382c25");
+
+  // Tengkorak
+  circle(x,y-8,13,"#e3d9bd");
+  circle(x-5,y-9,3,"#171717");
+  circle(x+5,y-9,3,"#171717");
+  rect(x-3,y-1,6,3,"#55483a");
+
+  // Topi kapten
+  ctx.fillStyle="#25201b";
+  ctx.beginPath();
+  ctx.ellipse(x,y-19,19,7,0,0,Math.PI*2);
+  ctx.fill();
+  rect(x-12,y-34,24,15,"#28201b");
+  rect(x-10,y-29,20,4,"#b18a3f");
+
+  // Penutup mata
+  circle(x-5,y-9,5,"#151515");
+
+  // Pedang
+  ctx.save();
+  ctx.translate(x,y);
+  ctx.rotate(player.direction);
+  rect(10,-3,27,5,"#c5cbd0");
+  rect(8,-5,5,10,"#8d6334");
+  ctx.restore();
+
+  // Serangan
+  if(player.attack>0) {
+    ctx.strokeStyle="#e5e5c4";
+    ctx.lineWidth=7;
+    ctx.beginPath();
+    ctx.arc(x,y,58,
+      player.direction-0.8,
+      player.direction+0.8);
+    ctx.stroke();
+  }
+}
+
+function drawEnemy(e) {
+  if(e.hp<=0) return;
+
+  circle(e.x,e.y+9,17,"#30251f");
+  circle(e.x,e.y,14,"#b7b09c");
+  circle(e.x-5,e.y-2,4,"#171515");
+  circle(e.x+5,e.y-2,4,"#171515");
+  rect(e.x-4,e.y+6,8,3,"#4c3731");
+
+  // Helm penjaga
+  rect(e.x-13,e.y-15,26,6,"#48463c");
+  rect(e.x-8,e.y-24,16,10,"#777467");
+
+  // HP musuh
+  rect(e.x-17,e.y-32,34,5,"#291d1d");
+  rect(e.x-17,e.y-32,34*Math.max(0,e.hp/70),5,"#bc3530");
+}
+
+function drawBarrel(b) {
+  if(b.hp<=0) return;
+  circle(b.x,b.y+5,16,"#35251b");
+  circle(b.x,b.y,15,"#9b6234");
+  rect(b.x-14,b.y-8,28,4,"#5e4931");
+  rect(b.x-14,b.y+7,28,4,"#5e4931");
+  rect(b.x-2,b.y-14,4,28,"#c09253");
+}
+
+function drawItems() {
+  items.forEach(i=>{
+    if(i.type==="coin") {
+      circle(i.x,i.y,9,"#e6ad26");
+      circle(i.x,i.y,5,"#ffe478");
+    } else if(i.type==="potion") {
+      circle(i.x,i.y,10,"#40d65e");
+      rect(i.x-4,i.y-16,8,8,"#d5d4b8");
+      circle(i.x,i.y,5,"#8cff74");
+    } else if(i.type==="key") {
+      circle(i.x,i.y,13,"#e8b72f");
+      circle(i.x,i.y,5,"#79602c");
+      rect(i.x+8,i.y-3,23,6,"#e7bd3e");
+      rect(i.x+24,i.y,5,10,"#e7bd3e");
+    }
+  });
+}
+
+function drawChest() {
+  let x=chest.x,y=chest.y;
+  rect(x-25,y-12,50,30,"#75431d");
+  rect(x-25,y-12,50,8,"#c18b37");
+  rect(x-5,y-12,10,30,"#e4b34b");
+  circle(x,y+3,5,"#f9da6b");
+
+  if(chest.open) {
+    rect(x-25,y-30,50,15,"#9d622a");
+    circle(x,y-22,7,"#ffdf52");
+  } else {
+    rect(x-25,y-25,50,13,"#9d622a");
+  }
+}
+
+function drawParticles() {
+  particles.forEach(p=>{
+    if(p.type==="hit") {
+      circle(p.x,p.y,Math.max(2,p.life/2),"#ffdb68");
+    } else {
+      circle(p.x,p.y,Math.max(2,p.life/3),"#b98a54");
+    }
+  });
+}
+
+// ---------- RENDER ----------
+
+function render() {
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  ctx.save();
+  ctx.translate(-camera.x,-camera.y);
+
+  drawWorld();
+  drawChest();
+  drawItems();
+
+  barrels.forEach(drawBarrel);
+  enemies.forEach(drawEnemy);
+  drawParticles();
+  drawPlayer();
+
+  ctx.restore();
+
+  // Efek kabut
+  let fog=ctx.createRadialGradient(
+    480,320,100,480,320,570
+  );
+  fog.addColorStop(0,"rgba(15,20,20,0)");
+  fog.addColorStop(1,"rgba(8,17,19,0.55)");
+  ctx.fillStyle=fog;
+  ctx.fillRect(0,0,960,640);
+
+  // Petunjuk tujuan
+  ctx.fillStyle="#fff0bb";
+  ctx.font="16px Georgia";
+  ctx.fillText(
+    player.hasKey?
+    "TEMUKAN PETI HARTA KARUN!":
+    "CARI KUNCI TENGKORAK EMAS!",
+    20,30
+  );
+
+  if(gameOver||won) {
+    ctx.fillStyle="#000b";
+    ctx.fillRect(0,0,960,640);
+    ctx.textAlign="center";
+    ctx.fillStyle=won?"#ffd66d":"#e85b4c";
+    ctx.font="bold 44px Georgia";
+    ctx.fillText(won?"VICTORY!":"GAME OVER",480,280);
+    ctx.fillStyle="white";
+    ctx.font="22px Georgia";
+    ctx.fillText(
+      won?"Harta karun berhasil ditemukan!":
+      "Captain Bones telah gugur.",
+      480,330
+    );
+    ctx.font="18px Georgia";
+    ctx.fillText("Tekan MAIN LAGI untuk bermain kembali",480,380);
+    ctx.textAlign="left";
+  }
+}
+
+// ---------- INPUT ----------
+
+document.addEventListener("keydown",e=>{
+  let k=e.key.toLowerCase();
+
+  if(["arrowup","arrowdown","arrowleft","arrowright"," "].includes(k))
+    e.preventDefault();
+
+  keys[k]=true;
+
+  if(e.repeat) return;
+
+  if(k===" ") attack();
+  if(k==="e") interact();
+});
+
+document.addEventListener("keyup",e=>{
+  keys[e.key.toLowerCase()]=false;
+});
+
+document.getElementById("restart").onclick=resetGame;
+
+// ---------- GAME LOOP ----------
+
+function loop() {
+  update();
+  render();
+  requestAnimationFrame(loop);
+}
+
+resetGame();
+loop();
+
+</script>
+</body>
+</html>
